@@ -100,7 +100,7 @@ Options that would change outputs; none is applied without your consent.
 
 ### Server check
 
-A small smoke run on the Tensorleap server, to confirm the changed integration runs there: **SUBMITTED** (job `6b16e72ec3a0c6e9bfd7964b`). smoke subset: 50 samples per state (strided), batch 1 (fixed model batch); project rt-detr-perf-optimized, version rt-detr-perf-smoke-20261207-fix. The first smoke Evaluate (6b16e386c3a0c6e9bfd79635, original code) FAILED on float16 ground truth; fixed in aac5301.
+A small smoke run on the Tensorleap server, to confirm the changed integration runs there: **FINISHED** (job `6b16e765c3a0c6e9bfd79655`, about 7 min (push 6b16e72ec3a0c6e9bfd7964b, evaluate 19:05-19:12)). smoke subset: 50 samples per state (strided), batch 1 (fixed model batch); project rt-detr-perf-optimized, version rt-detr-perf-smoke-20261207-fix; no out-of-memory kill and restart count 0 on every pod; one engine 'failed to download' storage error, not from the integration. The first smoke Evaluate (6b16e386c3a0c6e9bfd79635, original code) FAILED on float16 ground truth; fixed in aac5301.
 
 ### Not verified
 
