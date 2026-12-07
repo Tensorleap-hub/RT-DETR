@@ -110,7 +110,9 @@ def label_names() -> List[str]:
 
 
 def _batched_targets(targets: np.ndarray) -> np.ndarray:
-    targets = np.asarray(targets)
+    # The platform may hand metrics and losses float16 ground truth; torch has no CPU float16
+    # prod (used by box_iou), so compute in float32 as the local run does.
+    targets = np.asarray(targets, dtype=np.float32)
     if targets.ndim == 2:
         return targets[None, ...]
     return targets
