@@ -1,0 +1,111 @@
+{
+ "title": "Runtime optimization \u2014 RT-DETR (RT-DETRv2-r18, COCO, 1088x1920)",
+ "summary": "The model's own inference (about 540 ms per sample on this machine's CPU) is 95-96% of the expected runtime; all dataset code together (generation ~9 ms, metrics+loss ~1 ms, visualizers ~12-16 ms per visualized sample) is under 0.02x of it, and the user-code footprint is GREEN at about 0.45 GB per worker, so no lossless speed or memory change passed compare. The one kept change is a correctness fix: the first smoke evaluation failed because the server passes float16 ground truth to the metrics and losses; they now compute on float32 (outputs bit-identical locally).",
+ "priority": "memory",
+ "environment": {
+  "server": "local k3d (http://localhost:4589)",
+  "notes": "Machine busy during measurements (load 4-10 on 14 cores; other jobs running) and it slept twice mid-run: two profile runs that spanned a sleep (003, 005) were discarded and the baseline was re-taken (run 006). The first smoke push needed two workarounds: the project had to be created first, and leap.yaml's secretId (unknown on this server) was removed for the push only."
+ },
+ "optimizations": [
+  {
+   "title": "Metrics and losses on float32 ground truth",
+   "problem": "The smoke Evaluate failed on the server: detection_iou_loss raised '\"prod_out_cpu\" not implemented for Half' (the server passes float16 ground truth; the server's ultralytics 8.1.47 box_iou does not cast to float, and torch has no CPU float16 prod), so the first metric calculation failed and the run was cancelled",
+   "change": "_batched_targets casts the targets to float32 before every metric and loss",
+   "evidence": "Evaluate 6b16e386c3a0c6e9bfd79635 logs; reproduced locally with float16 targets and the 8.1.47 box_iou (same RuntimeError), passes after the fix",
+   "equivalence": "bit-identical: 6048 values (tl_perf compare EQUIVALENT; exit 9 = no runtime gain, kept as a correctness fix)",
+   "before": "evaluation fails on the server",
+   "after": "metrics and losses run on float16 inputs",
+   "gain": "+0.5% expected runtime (noise)",
+   "memory": "0.45 -> 0.47 GB per worker (noise)",
+   "side_effects": "none measured",
+   "commit": "aac5301",
+   "kind": "correctness",
+   "catalog": "new"
+  }
+ ],
+ "tradeoffs": [
+  {
+   "change": "Remove unused heavy imports (local copies of box_iou / xywh2xyxy / xyxy2xywh; lazy code_loader visualize and boto3 imports)",
+   "memory": "0.45 -> 0.40 GB per worker (-11.5%, ~-52 MB)",
+   "runtime": "-1.3% expected (start-up 1.28 -> 0.81 s per worker)",
+   "decision": "rejected by compare (exit 9): equivalent, but the memory drop is below max(5%, 64 MB); no runtime candidate to carry it"
+  }
+ ],
+ "remaining_bottleneck": {
+  "component": "model inference (RT-DETRv2-r18 ONNX at 1088x1920, fixed batch 1)",
+  "share": "95-96% of expected runtime",
+  "owner": "irreducible",
+  "evidence": "floor 834 ms/sample (batch 1, CPU); profile inference 539-574 ms/sample vs generation 7.9-10.9 ms/sample",
+  "explanation": "Full-HD input through the detector on CPU; the fixed batch dimension of 1 also rules out batching on the server."
+ },
+ "lossy_options": [
+  {
+   "option": "Re-export the ONNX model with a dynamic batch dimension",
+   "gain": "lets the server batch inference (fit measured only batch 1; on a GPU server batching is usually the largest lever)",
+   "cost": "a model re-export; outputs per sample should match but must be re-verified",
+   "decision": "not offered (unattended run): listed only"
+  },
+  {
+   "option": "Lower the model input resolution (e.g. 640x640 or 544x960 instead of 1088x1920)",
+   "gain": "inference cost scales roughly with pixels: up to ~3-6x less inference and 25 MB -> a few MB input tensor per sample",
+   "cost": "changes predictions, metrics and every input-derived output; needs re-export",
+   "decision": "not offered (unattended run): listed only"
+  },
+  {
+   "option": "FP16 or INT8-quantized ONNX model",
+   "gain": "faster inference and ~2-4x less model memory",
+   "cost": "changes predictions slightly",
+   "decision": "not offered (unattended run): listed only"
+  },
+  {
+   "option": "Compute image_sharpness on the resized model input instead of re-reading the original file",
+   "gain": "removes the second image decode (~3-4 ms/sample, under 1% of runtime)",
+   "cost": "changes the image_sharpness metadata values",
+   "decision": "not offered (unattended run): listed only"
+  }
+ ],
+ "server_validation": {
+  "mode": "smoke",
+  "authorized_by_user": false,
+  "status": "SUBMITTED",
+  "job": "6b16e72ec3a0c6e9bfd7964b",
+  "notes": "smoke subset: 50 samples per state (strided), batch 1 (fixed model batch); project rt-detr-perf-optimized, version rt-detr-perf-smoke-20261207-fix. The first smoke Evaluate (6b16e386c3a0c6e9bfd79635, original code) FAILED on float16 ground truth; fixed in aac5301."
+ },
+ "memory": {
+  "status": "GREEN",
+  "reasons": [
+   "footprint 0.41-0.45 GB per worker against a 36 GB budget (this machine's RAM; server memory not known)"
+  ],
+  "remaining_holder": {
+   "target": "imports (torch, cv2, onnxruntime, code_loader; plus unused torchvision, pandas, matplotlib, boto3)",
+   "evidence": "import holds 0.26 GB of the footprint; the unused packages are ~0.07 GB of it (measured by the rejected attempt)",
+   "owner": "integration"
+  },
+  "notes": "budget 36 GB is this machine's RAM; the server's memory was not given"
+ },
+ "remaining_integration_issues": [
+  "requirements.txt (what the server installs: ultralytics 8.1.47, torch 2.1.2) differs from the poetry environment used locally (ultralytics 8.4.22, torch 2.0.1), so local tests do not run the server's library versions; the float16 failure came from that gap.",
+  "format_predictions squeezes and flattens the batch axis, so per_sample_metrics, detection_iou_loss and detection_f1_loss merge all samples of a batch into one and return one value; harmless only because this model is fixed at batch 1 (fit could not test batch 2).",
+  "Unused heavy imports in every worker (torchvision, pandas, matplotlib via utils.general / utils.metrics / ultralytics / code_loader.plot_functions; boto3 for the off-by-default MinIO path): ~52 MB and ~0.5 s start-up per worker; below the acceptance floor.",
+  "sample_metadata decodes the full image a second time for the sharpness value (2 file reads per sample, ~3-4 ms) \u2014 minor.",
+  "Four GT encoders each rebuild the same 500x5 padded GT (0.1 ms total) \u2014 minor.",
+  "leap.yaml carries a secretId that does not exist on a fresh server; `leap push --yes` then fails with EOF at the secret prompt when run non-interactively."
+ ],
+ "tensorleap_actions": [
+  {
+   "need": "Run inference on a GPU, or accept a re-exported dynamic-batch model: the evaluation is inference-bound",
+   "evidence": "inference 95-96% of expected runtime; fixed batch 1",
+   "impact": "inference time is the whole runtime; dataset code is ~2%"
+  },
+  {
+   "need": "`leap push --yes` should not stop at the 'use a secret?' prompt when stdin is not a terminal (or offer a --no-secret flag)",
+   "evidence": "push failed with `ERRO EOF` after `Secret with id ... not found`",
+   "impact": "unattended pushes to a new server fail"
+  }
+ ],
+ "coverage_caveats": [
+  "MinIO branches (download_annotations, download_file_if_missing) never ran: minio.enabled is false.",
+  "The non_max_suppression branch of prediction_rows never runs (format_predictions always returns a (1, K, 6) array).",
+  "Batch sizes above 1 were not exercised (the model rejects them)."
+ ]
+}

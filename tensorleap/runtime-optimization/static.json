@@ -1,0 +1,8 @@
+[
+ {"handler": "metadata:metadata", "code": "A", "message": "sample_metadata re-reads and decodes the same image file (cv2.imread) that input_encoder decodes, only to compute the Laplacian sharpness"},
+ {"handler": "input:image", "code": "new", "message": "input_encoder converts BGR->RGB on the full 1920x1088 upscaled image instead of the small source; /255 allocates a second 25 MB float32 array; returns a non-contiguous transposed view"},
+ {"handler": "gt:classes", "code": "A", "message": "four GT encoders (classes, gt_boxes, gt_labels, gt_valid_mask) each rebuild the same padded 500x5 GT array from the annotations"},
+ {"handler": "metric:per_sample_metrics", "code": "M1", "message": "leap_utils imports ultralytics (box_iou only); utils.general imports pandas, torchvision, matplotlib (via utils.metrics) for xywh2xyxy/xyxy2xywh/non_max_suppression"},
+ {"handler": "metric:per_sample_metrics", "code": "D", "message": "format_predictions squeezes/flattens the batch axis: with batch > 1 every sample's detections are merged into one row and only one metric value is returned (model is fixed batch 1, so not reachable on this model)"},
+ {"handler": "loss:detection_iou_loss", "code": "new", "message": "detection_iou_loss and detection_f1_loss each run compute_detection_losses, which computes both IoU and F1"}
+]
