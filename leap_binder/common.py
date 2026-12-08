@@ -28,37 +28,41 @@ def _apply_score_threshold(
     scores = scores[keep]
 
     if scores.size == 0:
-        return np.zeros((1, 0, 6), dtype=np.float32)
+        return np.zeros((0, 6), dtype=np.float32)
 
     order = np.argsort(-scores)[:max_detections]
-    pred = np.concatenate(
+    return np.concatenate(
         [boxes[order], scores[order, None], labels[order, None]], axis=1
     ).astype(np.float32)
-    return pred[None, ...]
 
 
 def format_predictions(
     boxes: np.ndarray,
     scores_per_class: np.ndarray,
     score_threshold: float = None,
-) -> np.ndarray:
-    boxes = np.asarray(boxes).squeeze()
-    scores_per_class = np.asarray(scores_per_class).squeeze()
+) -> List[np.ndarray]:
+    """One (K, 6) array of [x1, y1, x2, y2, score, label] rows per sample of the batch."""
+    boxes = np.asarray(boxes, dtype=np.float32)
+    scores_per_class = np.asarray(scores_per_class, dtype=np.float32)
 
-    if boxes.ndim == 1:
-        boxes = boxes.reshape(1, -1)
-    if scores_per_class.ndim == 1:
-        scores_per_class = scores_per_class.reshape(1, -1)
-
-    scalar_scores = scores_per_class.max(axis=-1)
-    labels = scores_per_class.argmax(axis=-1).astype(np.float32)
+    if boxes.ndim == 2:
+        boxes = boxes[None, ...]
+    if scores_per_class.ndim == 2:
+        scores_per_class = scores_per_class[None, ...]
 
     threshold = score_threshold if score_threshold is not None else float(CONFIG.get("score_threshold", 0.3))
     max_detections = int(CONFIG.get("max_detections", 300))
-    return _apply_score_threshold(boxes, labels, scalar_scores, threshold, max_detections)
+    per_sample = []
+    for sample_boxes, sample_scores in zip(boxes, scores_per_class):
+        scalar_scores = sample_scores.max(axis=-1)
+        labels = sample_scores.argmax(axis=-1).astype(np.float32)
+        per_sample.append(_apply_score_threshold(sample_boxes, labels, scalar_scores, threshold, max_detections))
+    return per_sample
 
 
-def prediction_rows(y_preds: np.ndarray) -> List[torch.Tensor]:
+def prediction_rows(y_preds) -> List[torch.Tensor]:
+    if isinstance(y_preds, list):
+        return [torch.from_numpy(pred) for pred in y_preds]
     y_preds = np.asarray(y_preds)
     if y_preds.ndim == 3 and y_preds.shape[-1] == 6:
         return [torch.from_numpy(y_preds[0].astype(np.float32))]
@@ -110,7 +114,9 @@ def label_names() -> List[str]:
 
 
 def _batched_targets(targets: np.ndarray) -> np.ndarray:
-    targets = np.asarray(targets)
+    # The platform may hand metrics and losses float16 ground truth; torch has no CPU float16
+    # prod (used by box_iou), so compute in float32 as the local run does.
+    targets = np.asarray(targets, dtype=np.float32)
     if targets.ndim == 2:
         return targets[None, ...]
     return targets
