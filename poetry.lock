@@ -200,13 +200,13 @@ files = [
 
 [[package]]
 name = "code-loader"
-version = "1.0.204"
+version = "1.0.223"
 description = ""
 optional = false
 python-versions = "<3.13,>=3.8"
 files = [
-    {file = "code_loader-1.0.204-py3-none-any.whl", hash = "sha256:74b51c7639a19ab0db0c0939027893ead317047a042ea96e5873fc3b80773a91"},
-    {file = "code_loader-1.0.204.tar.gz", hash = "sha256:00ad6d6a9ca109b983cf853355d0a82a69d70f88cae90ca8ec45b0b5d27b15e9"},
+    {file = "code_loader-1.0.223-py3-none-any.whl", hash = "sha256:d64325d4d498ef5004ac4ad1733af81a62ce91388afea6fa4f054e54a06fcda5"},
+    {file = "code_loader-1.0.223.tar.gz", hash = "sha256:f4f8e791729ad634b03b6c49f574d6f1a41cdd2c27db463c6bfe3914e3b44db8"},
 ]
 
 [package.dependencies]
@@ -2540,4 +2540,4 @@ watchdog = ["watchdog (>=2.3)"]
 [metadata]
 lock-version = "2.0"
 python-versions = ">=3.10,<3.11"
-content-hash = "5a5304b7f8230b296a54fe44d6b8d4a9a46ffd374ee9a2ca3ea84f2c057cb979"
+content-hash = "8936a6edde94dd9cc4d8dd46761bf3b641ca7e2e4ebabd4cb246e1c2a57e0662"
