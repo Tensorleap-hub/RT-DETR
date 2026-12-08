@@ -288,6 +288,28 @@ The secret name can be anything (e.g. `minio-credentials`). The platform will in
 
 > **Note:** Never commit the credentials JSON file to version control. Add it to `.gitignore`.
 
+## Tensorleap runner setup (GPU runner, `/home/ubuntu/tensorleap/data`)
+
+The runtime optimization on this branch was measured on a COCO subset with a public RT-DETR checkpoint, not on
+the mock data, so the model's predictions (and so the false-positive and per-object rows) are realistic. Both are
+in S3, readable by the runner's instance role:
+
+```bash
+D=s3://aggrresors-benchmarking/public-datasets/rtdetr-coco-subset
+aws s3 sync $D/data/ /home/ubuntu/tensorleap/data/rtdetr-coco/      # 4,000 images, ~0.7 GB
+aws s3 cp $D/client_format_structure.onnx .                          # 82 MB, the path leap_config.yaml expects
+python leap_integration.py                                            # local integration test
+leap push -m client_format_structure.onnx -n <version_name> --batch 1 --eval
+```
+
+- **Data:** COCO val2017 images with annotations: 3,000 train / 500 val / 500 test. Category ids are remapped to the
+  model's 0..79 class index. Built with `scripts/build_coco_subset.py` (seed 0). `leap_config.yaml` points at it.
+- **Model:** the public `rtdetrv2_r18vd_120e_coco_rerun_48.1.pth` checkpoint, exported by `export_onnx.py
+  --client-format --score-activation sigmoid` (the COCO checkpoints are sigmoid-trained, with no background class).
+  It takes batch 1 only.
+- **Mock data instead:** `scripts/create_mock_dataset.py` (see `LOCAL_TESTING.md`), then set `dataset_path` to
+  `/home/ubuntu/tensorleap/data/rheinmetall-mock`.
+
 ## Pushing to Tensorleap
 
 After local validation passes, push the project with the model:

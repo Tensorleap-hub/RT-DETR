@@ -79,8 +79,9 @@ class ExportModel(nn.Module):
 
 
 class ClientFormatModel(nn.Module):
-    def __init__(self, cfg) -> None:
+    def __init__(self, cfg, score_activation="softmax") -> None:
         super().__init__()
+        self.score_activation = score_activation
         self.model = cfg.model.deploy()
         self.model.encoder.eval_spatial_size = None
         self.model.decoder.eval_spatial_size = None
@@ -95,8 +96,13 @@ class ClientFormatModel(nn.Module):
         scale = torch.tensor([w, h, w, h], dtype=boxes.dtype, device=boxes.device)
         boxes = boxes * scale
 
-        logits = pred_logits[:, :, :-1]
-        scores = torch.softmax(pred_logits, dim=-1)[:, :, :-1]
+        if self.score_activation == "sigmoid":
+            # Sigmoid-trained models (e.g. public RT-DETR COCO checkpoints): no background class.
+            logits = pred_logits
+            scores = torch.sigmoid(pred_logits)
+        else:
+            logits = pred_logits[:, :, :-1]
+            scores = torch.softmax(pred_logits, dim=-1)[:, :, :-1]
 
         return boxes, scores, logits
 
@@ -138,7 +144,7 @@ def export(args):
     if args.client_format:
         h = args.input_height or args.input_size
         w = args.input_width or args.input_size
-        model = ClientFormatModel(cfg)
+        model = ClientFormatModel(cfg, score_activation=args.score_activation)
         model.eval()
         data = torch.rand(args.batch_size, 3, h, w)
         _ = model(data)
@@ -229,6 +235,9 @@ def parse_args():
         default=False,
         help="Also export raw pred_logits and pred_boxes for loss computation",
     )
+    parser.add_argument("--score-activation", choices=["softmax", "sigmoid"], default="softmax",
+                        help="--client-format only. softmax: softmax over classes, last class dropped as background "
+                             "(default). sigmoid: per-class sigmoid, all classes kept.")
     parser.add_argument("--client-format", action="store_true", default=False,
                         help="Export in Rheinmetall client format: boxes, scores[B,N,C], logits[B,N,C]")
     parser.add_argument("--input-height", type=int, default=None,
