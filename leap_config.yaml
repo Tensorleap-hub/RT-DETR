@@ -7,6 +7,7 @@ image_size: [1088, 1920]
 dataset_path: "/home/ubuntu/tensorleap/data/rtdetr-coco"  # COCO val2017 subset, see README "Tensorleap runner setup". Mock data: /home/ubuntu/tensorleap/data/rheinmetall-mock
 
 max_num_of_objects: 500
+research_repeat: 6  # research (Tom 2026-12-09): each split repeated 6x; repeats > 0 get seeded noise in the input encoder
 model_path: "client_format_structure.onnx"
 
 annotation_file:

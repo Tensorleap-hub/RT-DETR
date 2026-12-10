@@ -14,7 +14,7 @@ from code_loader.inner_leap_binder.leapbinder_decorators import (
 from leap_config import _dataset_root, resolve_coco_paths
 
 from .minio_utils import download_annotations, download_file_if_missing
-from .common import CONFIG, parse_gt_bbox
+from .common import CONFIG, parse_gt_bbox, RESEARCH_REPEAT, research_base_idx, research_noise
 
 
 def _load_coco(annotation_path: str, dataset_root: str) -> Dict:
@@ -53,7 +53,7 @@ def preprocess_func_leap() -> List[PreprocessResponse]:
         if split not in annotation_paths:
             continue
         data = _load_coco(annotation_paths[split], split_roots[split])
-        responses.append(PreprocessResponse(data=data, length=len(data["images"]), state=_SPLIT_TO_STATE[split]))
+        responses.append(PreprocessResponse(data=data, length=len(data["images"]) * RESEARCH_REPEAT, state=_SPLIT_TO_STATE[split]))
     if not responses:
         raise ValueError("No COCO annotation files found for any split")
     return responses
@@ -62,7 +62,7 @@ def preprocess_func_leap() -> List[PreprocessResponse]:
 @tensorleap_input_encoder("image", channel_dim=1)
 def input_encoder(idx: int, preprocess: PreprocessResponse) -> np.ndarray:
     data = preprocess.data
-    img_meta = data["images"][idx]
+    img_meta = data["images"][research_base_idx(idx, preprocess)]
     image_path = str(data["root"] / img_meta["file_name"])
 
     minio_config = CONFIG.get("minio", {})
@@ -75,13 +75,14 @@ def input_encoder(idx: int, preprocess: PreprocessResponse) -> np.ndarray:
     img = cv2.imread(image_path)
     img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
     img = cv2.resize(img, (image_size[1], image_size[0]))
+    img = research_noise(img, idx, preprocess)
     img = img.astype(np.float32) / 255.0
     return img.transpose(2, 0, 1)
 
 
 def _padded_gt_for_sample(idx: int, preprocessing: PreprocessResponse) -> np.ndarray:
     data = preprocessing.data
-    img_meta = data["images"][idx]
+    img_meta = data["images"][research_base_idx(idx, preprocessing)]
     annotations = data["anns"].get(img_meta["id"], [])
     max_num_of_objs = int(CONFIG["max_num_of_objects"])
     img_w = img_meta["width"]

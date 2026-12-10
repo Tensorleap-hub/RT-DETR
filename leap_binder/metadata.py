@@ -4,7 +4,7 @@ import numpy as np
 from code_loader.contract.datasetclasses import PreprocessResponse
 from code_loader.inner_leap_binder.leapbinder_decorators import tensorleap_metadata
 
-from .common import CONFIG, parse_gt_bbox
+from .common import CONFIG, parse_gt_bbox, research_base_idx
 
 
 def _safe_stat(values: np.ndarray, reducer) -> float:
@@ -16,7 +16,7 @@ def _safe_stat(values: np.ndarray, reducer) -> float:
 @tensorleap_metadata("metadata")
 def sample_metadata(idx: int, preprocessing: PreprocessResponse) -> dict:
     data = preprocessing.data
-    img_meta = data["images"][idx]
+    img_meta = data["images"][research_base_idx(idx, preprocessing)]
     annotations = data["anns"].get(img_meta["id"], [])
     categories = data.get("categories", {})
 

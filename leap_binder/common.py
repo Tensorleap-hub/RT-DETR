@@ -6,6 +6,35 @@ import torch
 from leap_config import CONFIG
 from utils.general import non_max_suppression, xywh2xyxy, xyxy2xywh
 
+# Research (Tom 2026-12-09, as on yolov5_visdrone): RESEARCH_REPEAT dummy ids per image so a run lasts 15-30 min;
+# id i is image i % N for input, GT and metadata; repeats > 0 get seeded noise in the input encoder only.
+RESEARCH_REPEAT = max(1, int(CONFIG.get("research_repeat", 1)))
+_RESEARCH_NOISE_STRIDE = 4099
+_research_noise_buf = None
+
+
+def research_base_idx(idx: int, preprocess) -> int:
+    """Research: the real image index of a (possibly repeated) sample id."""
+    return int(idx) % len(preprocess.data["images"])
+
+
+def research_noise(image_u8: np.ndarray, idx: int, preprocess) -> np.ndarray:
+    """Research: a repeated id (repeat r > 0) gets seeded uint8 noise of 0-2 levels, saturated, so repeats differ
+    but stay 8-bit images; repeat 0 is the original sample. One seeded buffer per process; repeat r reads it at
+    offset r * _RESEARCH_NOISE_STRIDE (no per-sample generation)."""
+    global _research_noise_buf
+    import cv2
+    rep = int(idx) // len(preprocess.data["images"])
+    if rep == 0:
+        return image_u8
+    flat = np.ascontiguousarray(image_u8).reshape(-1, image_u8.shape[-1])
+    need = flat.size + RESEARCH_REPEAT * _RESEARCH_NOISE_STRIDE
+    if _research_noise_buf is None or _research_noise_buf.size < need:
+        _research_noise_buf = np.random.default_rng(12345).integers(0, 3, need, dtype=np.uint8)
+    off = rep * _RESEARCH_NOISE_STRIDE
+    noise = _research_noise_buf[off:off + flat.size].reshape(flat.shape)
+    return cv2.add(flat, noise).reshape(image_u8.shape)
+
 
 def image_scale_wh(image_size) -> np.ndarray:
     if isinstance(image_size, (list, tuple)) and len(image_size) == 2:
